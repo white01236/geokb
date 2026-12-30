@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GeoKB · 个人知识库智能体</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">G</div>
+      <div>
+        <h1>GeoKB <span>知识库智能体</span></h1>
+        <p>遥感 × CV × Agent · 混合检索与引用溯源</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="modeBadge" class="badge">离线抽取式</span>
+      <span id="statsBadge" class="badge subtle">加载中…</span>
+      <button id="themeBtn" class="icon-btn" title="切换明暗主题">◐</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-tab="ask">💬 知识问答</button>
+        <button class="nav-item" data-tab="search">🔍 混合检索</button>
+        <button class="nav-item" data-tab="vision">🛰️ 影像 CV 问答</button>
+        <button class="nav-item" data-tab="survey">📝 综述草稿</button>
+        <button class="nav-item" data-tab="ingest">＋ 入库管理</button>
+      </nav>
+
+      <div class="sidebar-head">
+        <span>知识库文档</span>
+        <button id="refreshBtn" class="mini-btn" title="刷新">↻</button>
+      </div>
+      <div id="docList" class="doc-list"></div>
+      <div class="sidebar-foot">
+        <div id="capList" class="cap-list"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 知识问答 -->
+      <section class="panel active" id="panel-ask">
+        <div class="panel-head">
+          <h2>带引用溯源的知识问答</h2>
+          <p>先混合检索（BM25 + 字符 n-gram 向量 + RRF），再基于证据作答；无大模型时直接抽取原文，不编造结论。</p>
+        </div>
+        <div class="quick-row" id="askQuick">
+          <button class="chip" data-q="NDVI 如何计算，典型取值怎么判别地物？">NDVI 原理与判别</button>
+          <button class="chip" data-q="遥感影像预处理包含哪些步骤？">预处理流程</button>
+          <button class="chip" data-q="RAG 流水线如何保证引用溯源？">RAG 引用溯源</button>
+          <button class="chip" data-q="C++ 和 Python 在遥感工程中分别负责什么？">语言分工</button>
+        </div>
+        <form id="askForm" class="composer">
+          <textarea id="askInput" rows="3" placeholder="输入问题，例如：变化检测如何做精度评价？"></textarea>
+          <button class="primary-btn" type="submit">提问 →</button>
+        </form>
+        <div id="askResult" class="result-area"></div>
+      </section>
+
+      <!-- 混合检索 -->
+      <section class="panel" id="panel-search">
+        <div class="panel-head">
+          <h2>混合检索调试台</h2>
+          <p>分别查看 BM25 关键词得分与向量相似度，以及 RRF 融合后的最终排序。</p>
+        </div>
+        <form id="searchForm" class="inline-form">
+          <input id="searchInput" placeholder="输入检索词，例如：变化检测 精度" value="NDVI 植被">
+          <select id="searchKind">
+            <option value="">全部类型</option>
+            <option value="note">笔记</option>
+            <option value="paper">文献</option>
+            <option value="experiment">实验记录</option>
+            <option value="image">影像</option>
+          </select>
+          <button class="primary-btn" type="submit">检索</button>
+        </form>
+        <div id="searchResult" class="result-area"></div>
+      </section>
+
+      <!-- 影像 CV -->
+      <section class="panel" id="panel-vision">
+        <div class="panel-head">
+          <h2>遥感影像 CV 问答</h2>
+          <p>上传 PNG / PGM / PPM（安装 OpenCV 后支持 JPEG/TIFF），或用已入库影像；自然语言触发统计、NDVI、边缘、目标与变化检测。</p>
+        </div>
+        <div class="vision-grid">
+          <div class="upload-box">
+            <label class="field-label">影像 1（必选）</label>
+            <input type="file" id="visFile1" accept="image/*,.png,.pgm,.ppm">
+            <div id="visName1" class="file-hint">未选择文件</div>
+            <label class="field-label">影像 2（NDVI 的 Red 波段 / 变化检测的第二期）</label>
+            <input type="file" id="visFile2" accept="image/*,.png,.pgm,.ppm">
+            <div id="visName2" class="file-hint">未选择文件</div>
+            <label class="field-label">或从知识库选择已入库影像</label>
+            <div id="visStored" class="stored-images"></div>
+          </div>
+          <div class="vision-ask">
+            <label class="field-label">用自然语言提问</label>
+            <div class="quick-row compact" id="visQuick">
+              <button class="chip" data-q="这张影像的尺寸、亮度和直方图统计是什么？">基础统计</button>
+              <button class="chip" data-q="计算 NDVI 并统计植被覆盖比例">NDVI 植被</button>
+              <button class="chip" data-q="提取 Sobel 边缘并统计边缘占比">边缘分析</button>
+              <button class="chip" data-q="检测高亮目标连通域和面积">目标检测</button>
+              <button class="chip" data-q="对比两期影像的变化区域">变化检测</button>
+            </div>
+            <form id="visForm" class="composer">
+              <textarea id="visInput" rows="2" placeholder="例如：计算 NDVI 并给出植被占比"></textarea>
+              <button class="primary-btn" type="submit">分析影像 →</button>
+            </form>
+          </div>
+        </div>
+        <div id="visResult" class="result-area"></div>
+      </section>
+
+      <!-- 综述草稿 -->
+      <section class="panel" id="panel-survey">
+        <div class="panel-head">
+          <h2>综述草稿生成器</h2>
+          <p>围绕主题聚合知识库证据，按「背景 / 方法 / 数据指标 / 结论 / 待验证」输出带引用的 Markdown 骨架。</p>
+        </div>
+        <form id="surveyForm" class="inline-form">
+          <input id="surveyTopic" placeholder="综述主题，例如：遥感变化检测" value="遥感变化检测">
+          <button class="primary-btn" type="submit">生成草稿 →</button>
+        </form>
+        <div id="surveyResult" class="result-area"></div>
+      </section>
+
+      <!-- 入库管理 -->
+      <section class="panel" id="panel-ingest">
+        <div class="panel-head">
+          <h2>知识入库</h2>
+          <p>支持文献摘要、个人笔记、实验记录与遥感影像；入库后立即分块进入混合检索索引。</p>
+        </div>
+        <div class="ingest-grid">
+          <form id="docForm" class="card-form">
+            <h3>文本 / 文献 / 实验记录</h3>
+            <label class="field-label">标题</label>
+            <input id="docTitle" required placeholder="例如：2026 昆山市区 NDVI 季节性变化实验">
+            <label class="field-label">类型</label>
+            <select id="docKind">
+              <option value="note">个人笔记</option>
+              <option value="paper">文献摘录</option>
+              <option value="experiment">实验记录</option>
+            </select>
+            <label class="field-label">来源</label>
+            <input id="docSource" placeholder="论文标题 / 实验日志 / 书名">
+            <label class="field-label">标签（逗号分隔）</label>
+            <input id="docTags" placeholder="NDVI, 遥感, 昆山">
+            <label class="field-label">正文（支持 # 标题分段）</label>
+            <textarea id="docContent" rows="8" required placeholder="# 实验目的&#10;...&#10;&#10;# 结果与结论&#10;..."></textarea>
+            <button class="primary-btn" type="submit">加入知识库</button>
+          </form>
+          <form id="imgForm" class="card-form">
+            <h3>遥感影像入库</h3>
+            <label class="field-label">影像名称</label>
+            <input id="imgName" required placeholder="例如：昆山市区 2026 夏季 NIR 波段">
+            <label class="field-label">选择影像文件（PNG / PGM / PPM）</label>
+            <input type="file" id="imgFile" accept="image/*,.png,.pgm,.ppm" required>
+            <label class="field-label">解译说明</label>
+            <textarea id="imgDesc" rows="3" placeholder="记录时相、传感器、波段、预处理与解译备注"></textarea>
+            <label class="field-label">标签（逗号分隔）</label>
+            <input id="imgTags" placeholder="影像, NIR, 昆山">
+            <button class="primary-btn" type="submit">入库并自动提取视觉特征</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector">
+      <div class="sidebar-head"><span id="inspectorTitle">引用证据</span></div>
+      <div id="inspectorBody" class="inspector-body">
+        <p class="muted">提问或检索后，这里会展示带出处的证据片段与 BM25 / 向量得分。</p>
+      </div>
+      <div class="sidebar-head"><span>智能体工具轨迹</span></div>
+      <div id="traceBody" class="trace-body"></div>
+    </aside>
+  </div>
+
+  <footer class="app-footer">思考，行动和改变 · white01236 · <a href="https://github.com/white01236/geokb" target="_blank" rel="noopener">GitHub 源码</a> · <a href="https://white01236.github.io/-white01236.github.io/" target="_blank" rel="noopener">个人主页</a></footer>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
