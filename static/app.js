@@ -310,6 +310,22 @@
       } catch (err) { toast(err.message); }
     });
 
+    $('fileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = $('importFile').files[0];
+      if (!file) return;
+      const tags = $('importTags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+      try {
+        const r = await api('/api/import/file', {
+          filename: file.name, kind: $('importKind').value, tags,
+          data: await readFileAsDataURL(file),
+        });
+        toast(`「${r.document.title}」入库成功，切分 ${r.chunks} 个块`);
+        $('fileForm').reset();
+        await loadDocs(); await loadHealth();
+      } catch (err) { toast(err.message); }
+    });
+
     $('imgForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const file = $('imgFile').files[0];

@@ -134,7 +134,7 @@
       <section class="panel" id="panel-ingest">
         <div class="panel-head">
           <h2>知识入库</h2>
-          <p>支持文献摘要、个人笔记、实验记录与遥感影像；入库后立即分块进入混合检索索引。</p>
+          <p>支持文献摘要、个人笔记、实验记录、Markdown / TXT / 文本型 PDF 文件与遥感影像；入库后立即分块进入混合检索索引。</p>
         </div>
         <div class="ingest-grid">
           <form id="docForm" class="card-form">
@@ -154,6 +154,21 @@
             <label class="field-label">正文（支持 # 标题分段）</label>
             <textarea id="docContent" rows="8" required placeholder="# 实验目的&#10;...&#10;&#10;# 结果与结论&#10;..."></textarea>
             <button class="primary-btn" type="submit">加入知识库</button>
+          </form>
+          <form id="fileForm" class="card-form">
+            <h3>文件导入（MD / TXT / PDF）</h3>
+            <label class="field-label">选择文件（≤ 5MB）</label>
+            <input type="file" id="importFile" accept=".md,.markdown,.txt,.pdf" required>
+            <label class="field-label">类型</label>
+            <select id="importKind">
+              <option value="paper">文献摘录</option>
+              <option value="note">个人笔记</option>
+              <option value="experiment">实验记录</option>
+            </select>
+            <label class="field-label">补充标签（逗号分隔，自动合并 Front matter）</label>
+            <input id="importTags" placeholder="遥感, 论文, NDVI">
+            <button class="primary-btn" type="submit">解析并入库</button>
+            <p class="muted">Markdown 支持 YAML front matter 的 title / tags；PDF 仅提取文本层（扫描件需先 OCR）。</p>
           </form>
           <form id="imgForm" class="card-form">
             <h3>遥感影像入库</h3>

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from app import agent, llm, store, vision
+from app import agent, importer, llm, store, vision
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -122,6 +122,24 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logs":
             self._send_json({"logs": agent.load_logs()})
             return
+        if path == "/api/stats":
+            docs = store.load_documents()
+            chunks = store.load_chunks()
+            kinds: dict[str, int] = {}
+            tags: dict[str, int] = {}
+            for d in docs:
+                kinds[d["kind"]] = kinds.get(d["kind"], 0) + 1
+                for t in d.get("tags", []):
+                    tags[t] = tags.get(t, 0) + 1
+            self._send_json({
+                "documents": len(docs),
+                "chunks": len(chunks),
+                "chars": sum(len(d.get("content", "")) for d in docs),
+                "by_kind": kinds,
+                "top_tags": sorted(tags.items(), key=lambda x: (-x[1], x[0]))[:20],
+                "supported_formats": sorted(importer.SUPPORTED_SUFFIXES),
+            })
+            return
 
         if path in ("/", "/index.html"):
             self._send_file(STATIC_DIR / "index.html")
@@ -167,6 +185,22 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 store.add_document(doc)
                 self._send_json({"document": doc, "chunks": len(store.split_into_chunks(doc["content"]))}, HTTPStatus.CREATED)
+                return
+
+            if path == "/api/import/file":
+                filename = (data.get("filename") or "").strip()
+                raw = importer.decode_upload(data.get("data", ""))
+                doc = importer.import_bytes(
+                    raw, filename,
+                    kind=data.get("kind", "paper"),
+                    tags=data.get("tags", []),
+                    source=data.get("source", ""),
+                )
+                self._send_json({
+                    "document": doc,
+                    "chunks": len(store.split_into_chunks(doc["content"])),
+                    "format": Path(filename).suffix.lower(),
+                }, HTTPStatus.CREATED)
                 return
 
             if path == "/api/import-corpus":
