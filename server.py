@@ -273,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PORT", "8000"))
-    host = os.environ.get("HOST", "127.0.0.1")
+    host = os.environ.get("HOST", "0.0.0.0")
     store.seed_corpus()
     server = ThreadingHTTPServer((host, port), Handler)
     print(f"GeoKB 知识库智能体已启动：http://{host}:{port}")

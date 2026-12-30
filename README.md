@@ -5,7 +5,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 ![Status](https://img.shields.io/badge/status-在研原型-orange)
 
-> ← [返回个人主页](https://white01236.github.io/-white01236.github.io/) ｜ 同系列项目：[CodeLoom](https://github.com/white01236/codeloom) · [GeoKB](https://github.com/white01236/geokb) · [GeoPipe](https://github.com/white01236/geotoolbox)
+> [在线体验 ↗](https://geokb-agent.app.workbuddy.host/?sharecode=CPXKEW2ATY) ｜ ← [返回个人主页](https://white01236.github.io/-white01236.github.io/) ｜ 同系列项目：[CodeLoom](https://github.com/white01236/codeloom) · [GeoKB](https://github.com/white01236/geokb) · [GeoPipe](https://github.com/white01236/geotoolbox)
 
 「个人知识库智能体」的可运行骨架：把文献摘录、笔记、实验记录与遥感影像本地入库，做混合检索、带出处的问答、影像 CV 分析与综述草稿生成。默认**完全离线**，不依赖任何大模型 API，也不会编造知识库之外的结论。
 
