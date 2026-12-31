@@ -48,16 +48,47 @@ def save_documents(documents: list[dict]) -> None:
     _atomic_write(KB_FILE, json.dumps({"documents": documents}, ensure_ascii=False, indent=2))
 
 
+PARA_SPLIT = re.compile(r"\n\s*\n|\f")
+_INLINE_WS = " \t\r\n"
+
+
+def _paragraph_spans(text: str) -> list[tuple[int, int, str]]:
+    """返回 (起始偏移, 结束偏移, 段落文本)，段落以空行或换页符（PDF 分页）分隔。"""
+    spans: list[tuple[int, int, str]] = []
+    i, n = 0, len(text)
+    while i < n:
+        while i < n and text[i] in _INLINE_WS:
+            i += 1
+        if i >= n:
+            break
+        start = i
+        m = PARA_SPLIT.search(text, start)
+        end = m.start() if m else n
+        i = m.end() if m else n
+        while end > start and text[end - 1] in _INLINE_WS:
+            end -= 1
+        if end > start:
+            spans.append((start, end, text[start:end]))
+    return spans
+
+
+def _page_of(text: str, offset: int) -> int | None:
+    """根据偏移前的换页符数量推导 1 起始页码；无换页符（纯文本）时返回 None。"""
+    if "\f" not in text:
+        return None
+    return text.count("\f", 0, offset) + 1
+
+
 def split_into_chunks(content: str, max_chars: int = 260, overlap: int = 40) -> list[dict]:
-    """按标题和段落切分文本，保留章节标题与段落序号，便于精确引用溯源。"""
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", content.strip()) if p.strip()]
-    if not paragraphs:
+    """按标题和段落切分文本，保留章节标题、段落序号、页码与字符偏移，便于精确引用溯源。"""
+    spans = _paragraph_spans(content)
+    if not spans:
         return []
 
     chunks: list[dict] = []
     section = ""
     index = 0
-    for p_no, para in enumerate(paragraphs, start=1):
+    for p_no, (p_start, p_end, para) in enumerate(spans, start=1):
         lines = para.splitlines()
         if lines and re.match(r"^#{1,4}\s+", lines[0]):
             section = re.sub(r"^#{1,4}\s+", "", lines[0]).strip()
@@ -86,11 +117,17 @@ def split_into_chunks(content: str, max_chars: int = 260, overlap: int = 40) -> 
             if buf.strip():
                 pieces.append(buf.strip())
 
-        for piece in pieces:
+        page = _page_of(content, p_start)
+        multi = len(pieces) > 1
+        for part_no, piece in enumerate(pieces, start=1):
             chunks.append({
                 "chunk_id": f"c{index}",
                 "paragraph": p_no,
                 "section": section,
+                "page": page,
+                "char_start": p_start,
+                "char_end": p_end,
+                **({"part": part_no, "part_total": multi and len(pieces)} if multi else {}),
                 "text": piece,
             })
             index += 1
@@ -175,6 +212,10 @@ def load_chunks(documents: list[dict] | None = None) -> list[dict]:
                 "tags": doc.get("tags", []),
                 "section": piece["section"],
                 "paragraph": piece["paragraph"],
+                "page": piece.get("page"),
+                "char_start": piece.get("char_start"),
+                "char_end": piece.get("char_end"),
+                "part": piece.get("part"),
                 "text": (f"{piece['section']}\n" if piece["section"] else "") + piece["text"],
             })
     return result

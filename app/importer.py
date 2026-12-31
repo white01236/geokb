@@ -104,9 +104,18 @@ def _extract_strings_from_operand(operand: bytes) -> list[bytes]:
     return strings
 
 
+def _pdf_page_number(raw: bytes, stream_start: int) -> int:
+    """按流之前出现的 /Type /Page（非 /Pages）对象数估计该内容流所属页码。"""
+    markers = re.findall(rb"/Type\s*/Page(?![\w])", raw[:stream_start])
+    return max(1, len(markers))
+
+
 def extract_pdf_text(raw: bytes) -> str:
-    """提取文本型 PDF 中的可见文本，按 BT/ET 文本块与换行操作还原段落。"""
-    lines: list[str] = []
+    """提取文本型 PDF 中的可见文本，按 BT/ET 文本块与换行操作还原段落。
+
+    页与页之间以换页符 \\f 分隔，供分块时推导段落所在页码。
+    """
+    page_lines: dict[int, list[str]] = {}
     for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
         header = raw[max(0, match.start() - 400):match.start()]
         data = match.group(1)
@@ -119,6 +128,8 @@ def extract_pdf_text(raw: bytes) -> str:
             continue  # 图像流
         if b"BT" not in data:
             continue
+        page_no = _pdf_page_number(raw, match.start())
+        lines = page_lines.setdefault(page_no, [])
         for block in re.finditer(rb"\bBT\b(.*?)\bET\b", data, re.S):
             content = block.group(1)
             line_parts: list[str] = []
@@ -142,18 +153,23 @@ def extract_pdf_text(raw: bytes) -> str:
                         line_parts.append(_parse_pdf_string(strings[-1]))
             if line_parts:
                 lines.append("".join(line_parts))
-    cleaned = []
-    for line in lines:
-        line = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", line).strip()
-        if line and any("\u4e00" <= ch <= "\u9fff" or ch.isalnum() for ch in line):
-            cleaned.append(line)
-    # 合并连续重复行并适度分段
-    out: list[str] = []
-    for line in cleaned:
-        if out and out[-1] == line:
-            continue
-        out.append(line)
-    return "\n\n".join(out).strip()
+
+    pages: list[str] = []
+    for page_no in sorted(page_lines):
+        cleaned: list[str] = []
+        for line in page_lines[page_no]:
+            line = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", line).strip()
+            if line and any("\u4e00" <= ch <= "\u9fff" or ch.isalnum() for ch in line):
+                cleaned.append(line)
+        # 合并连续重复行
+        dedup: list[str] = []
+        for line in cleaned:
+            if dedup and dedup[-1] == line:
+                continue
+            dedup.append(line)
+        if dedup:
+            pages.append("\n\n".join(dedup))
+    return "\f".join(pages).strip()
 
 
 def parse_front_matter(text: str) -> tuple[str, list[str], str]:

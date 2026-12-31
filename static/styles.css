@@ -149,6 +149,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--accent); }
 .evidence-card.expanded .snippet { white-space: pre-wrap; }
 .snippet { color: var(--text); font-size: 13px; }
 .meta-line { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.locator-line { font-size: 11px; color: var(--accent-2); margin: -2px 0 6px; }
 
 .inspector-body, .trace-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 52vh; }
 .trace-item {

@@ -51,6 +51,7 @@
     $('inspectorBody').innerHTML = citations.map((c) => `
       <div class="evidence-card" data-cid="${esc(c.chunk_id)}">
         <div class="meta-line">[${c.number}] ${esc(c.title)}${c.section ? ' · ' + esc(c.section) : ''}</div>
+        ${c.locator ? `<div class="locator-line">📍 ${esc(c.locator)}</div>` : ''}
         <div class="snippet">${esc(c.snippet)}</div>
         <div class="score-row" style="margin-top:6px">
           <span>RRF <b>${c.score}</b></span><span>BM25 <b>${c.bm25}</b></span><span>向量 <b>${c.vector}</b></span>
@@ -153,8 +154,9 @@
     if (!citations || !citations.length) return '';
     return `<div class="card"><h3>依据出处（${citations.length}）</h3>` + citations.map((c) => `
       <div style="padding:8px 0;border-top:1px solid var(--border)">
-        <div class="meta-line">[${c.number}] ${esc(c.title)} · ${esc(c.source)} · ${esc(c.chunk_id)}</div>
-        <div class="muted">${esc(c.snippet)}</div>
+            <div class="meta-line">[${c.number}] ${esc(c.title)} · ${esc(c.source)} · ${esc(c.chunk_id)}</div>
+            ${c.locator ? `<div class="locator-line">📍 ${esc(c.locator)}</div>` : ''}
+            <div class="muted">${esc(c.snippet)}</div>
       </div>`).join('') + '</div>';
   }
 
@@ -212,7 +214,7 @@
         $('searchResult').innerHTML = r.results.map((c) => `
           <div class="card">
             <div class="card-title"><h3>[${c.number}] ${esc(c.title)}</h3><span class="tag-pill">${KIND_LABELS[c.kind] || c.kind}</span></div>
-            <div class="meta-line">${esc(c.source)} · ${esc(c.section || '')} · ${esc(c.chunk_id)}（第 ${c.paragraph} 段）</div>
+            <div class="meta-line">${esc(c.source)} · ${esc(c.locator || c.section || '')}</div>
             <div class="score-row"><span>RRF <b>${c.score}</b></span><span>BM25 <b>${c.bm25}</b></span><span>向量 <b>${c.vector}</b></span></div>
             <p class="snippet" style="margin-top:8px">${esc(c.snippet)}</p>
           </div>`).join('') || '<div class="card">没有命中结果</div>';

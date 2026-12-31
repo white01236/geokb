@@ -32,6 +32,22 @@ def _build_index() -> HybridIndex:
     return HybridIndex(store.load_chunks())
 
 
+def _locator(hit: dict) -> str:
+    """生成人类可读的片段定位串，如“第 3 页 · 2 方法 · 第 5 段 · 字符 120-380”。"""
+    parts = []
+    if hit.get("page"):
+        parts.append(f"第 {hit['page']} 页")
+    if hit.get("section"):
+        parts.append(hit["section"])
+    parts.append(f"第 {hit.get('paragraph', 1)} 段")
+    if hit.get("char_start") is not None and hit.get("char_end") is not None:
+        span = f"字符 {hit['char_start']}-{hit['char_end']}"
+        if hit.get("part"):
+            span += f"（片段 {hit['part']}/{hit['part_total']}）"
+        parts.append(span)
+    return " · ".join(parts)
+
+
 def _citations(hits: list[dict], snippet_limit: int = 240) -> list[dict]:
     out = []
     for i, hit in enumerate(hits, start=1):
@@ -45,6 +61,12 @@ def _citations(hits: list[dict], snippet_limit: int = 240) -> list[dict]:
             "source": hit["source"],
             "section": hit.get("section", ""),
             "paragraph": hit.get("paragraph", 1),
+            "page": hit.get("page"),
+            "char_span": (
+                {"start": hit.get("char_start"), "end": hit.get("char_end")}
+                if hit.get("char_start") is not None else None
+            ),
+            "locator": _locator(hit),
             "tags": hit.get("tags", []),
             "score": hit["score"],
             "bm25": hit.get("bm25", 0.0),
@@ -179,7 +201,7 @@ def draft_survey(topic: str, top_k: int = 12) -> dict:
 
     lines.append("## 参考文献与证据来源")
     for c in citations:
-        lines.append(f"- [{c['number']}] {c['title']} — {c['source']}（{c['chunk_id']}，第 {c['paragraph']} 段）")
+        lines.append(f"- [{c['number']}] {c['title']} — {c['source']}（{c['locator']}）")
     result = {
         "topic": topic,
         "markdown": "\n".join(lines),

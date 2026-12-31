@@ -24,6 +24,25 @@ def make_pdf(content: bytes) -> bytes:
     return b"".join(parts)
 
 
+def make_pdf_multi(page_streams: list[bytes]) -> bytes:
+    """构造多页 PDF：页对象在前，内容流随后，便于校验页码归属。"""
+    parts = [
+        b"%PDF-1.4\n",
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        f"2 0 obj\n<< /Type /Pages /Kids [3 0 R 5 0 R] /Count {len(page_streams)} >>\nendobj\n".encode(),
+    ]
+    obj_no = 3
+    for i, content in enumerate(page_streams, start=1):
+        compressed = zlib.compress(content)
+        parts.append(f"{obj_no} 0 obj\n<< /Type /Page /Parent 2 0 R /Contents {obj_no + 1} 0 R >>\nendobj\n".encode())
+        parts.append(f"{obj_no + 1} 0 obj\n<< /Length {len(compressed)} /Filter /FlateDecode >>\nstream\n".encode())
+        parts.append(compressed)
+        parts.append(b"\nendstream\nendobj\n")
+        obj_no += 2
+    parts.append(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n")
+    return b"".join(parts)
+
+
 class ImporterTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -61,6 +80,25 @@ class ImporterTest(unittest.TestCase):
         stream = b"BT\n50 700 Td\n[(Hello ) -250 (World)] TJ\nET\n"
         _, body, _ = importer.extract_text(make_pdf(stream), "a.pdf")
         self.assertIn("Hello World", body)
+
+    def test_pdf_pages_and_chunk_page_numbers(self):
+        raw = make_pdf_multi([
+            b"BT\n50 700 Td\n(Page one NDVI intro) Tj\nET\n",
+            b"BT\n50 700 Td\n(Page two water body) Tj\nET\n",
+        ])
+        _, body, _ = importer.extract_text(raw, "paper.pdf")
+        self.assertIn("\f", body)
+        chunks = store.split_into_chunks(body)
+        self.assertEqual([c["page"] for c in chunks], [1, 2])
+        self.assertTrue(all(c["char_start"] < c["char_end"] for c in chunks))
+
+    def test_text_chunks_have_char_spans_without_page(self):
+        doc = importer.import_bytes("第一段讲 NDVI。\n\n第二段讲水体。\n".encode("utf-8"), "notes.md")
+        chunks = store.split_into_chunks(doc["content"])
+        self.assertEqual(len(chunks), 2)
+        for c in chunks:
+            self.assertIsNone(c["page"])
+            self.assertIn(c["text"].replace("。", "")[:4], doc["content"][c["char_start"]:c["char_end"]])
 
     def test_unsupported_format_and_size_limit(self):
         with self.assertRaises(ValueError):
