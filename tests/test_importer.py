@@ -114,6 +114,52 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(store.get_document(doc["id"])["id"], doc["id"])
         self.assertGreaterEqual(len(store.split_into_chunks(doc["content"])), 1)
 
+    def test_pdf_uppercase_extension_and_multi_page_spans(self):
+        """回归：大写后缀可识别；三页 PDF 的页码与字符偏移逐块对齐。"""
+        raw = make_pdf_multi([
+            b"BT\n50 700 Td\n(NIR band reflectance) Tj\nET\n",
+            b"BT\n50 700 Td\n(Red band calibration) Tj\nET\n",
+            b"BT\n50 700 Td\n(NDVI result summary) Tj\nET\n",
+        ])
+        title, body, _ = importer.extract_text(raw, "REPORT.PDF")
+        self.assertEqual(title, "REPORT")
+        chunks = store.split_into_chunks(body)
+        self.assertEqual([c["page"] for c in chunks], [1, 2, 3])
+        for c in chunks:
+            self.assertGreaterEqual(c["char_start"], 0)
+            self.assertLessEqual(c["char_end"], len(body))
+            self.assertIn(c["text"].strip()[:6], body)
+
+    def test_pdf_page_text_not_cross_assigned(self):
+        """回归：第 1 页内容不得串到第 2 页分块。"""
+        raw = make_pdf_multi([
+            b"BT\n50 700 Td\n(water body extraction) Tj\nET\n",
+            b"BT\n50 700 Td\n(urban expansion analysis) Tj\nET\n",
+        ])
+        _, body, _ = importer.extract_text(raw, "a.pdf")
+        chunks = store.split_into_chunks(body)
+        page1_chunks = [c for c in chunks if c["page"] == 1]
+        page2_chunks = [c for c in chunks if c["page"] == 2]
+        self.assertTrue(page1_chunks and page2_chunks)
+        self.assertTrue(all("urban" not in c["text"] for c in page1_chunks))
+        self.assertTrue(all("water" not in c["text"] for c in page2_chunks))
+
+    def test_exact_size_limit_allowed(self):
+        """回归：恰好等于上限的文件应放行，仅超限才拒绝。"""
+        data = b"a" * importer.MAX_FILE_BYTES
+        title, _, _ = importer.extract_text(data, "big.txt")
+        self.assertTrue(title)
+
+    def test_long_text_chunk_overlap_keeps_coverage(self):
+        """回归：长文本分块（带 overlap）合并后应覆盖原文全部句子。"""
+        text = "".join(f"第{i}段讲述影像处理流程的细节内容。" for i in range(30))
+        chunks = store.split_into_chunks(text)
+        self.assertGreater(len(chunks), 1)
+        joined = "".join(c["text"] for c in chunks)
+        for i in (0, 10, 29):
+            self.assertIn(f"第{i}段", joined)
+        self.assertTrue(all(c["char_end"] > c["char_start"] for c in chunks))
+
 
 if __name__ == "__main__":
     unittest.main()
