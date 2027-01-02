@@ -175,8 +175,12 @@ def load_image(data: bytes, name: str = "image") -> ImageData:
             arr = np.asarray(decoded)
             if arr.dtype != np.uint8:
                 arr = np.clip(arr, 0, 255).astype(np.uint8)
-            if arr.ndim == 3 and arr.shape[2] == 4:
-                arr = arr[:, :, :3]
+            if arr.ndim == 3:
+                # OpenCV 通道序为 BGR(A)，需转回 RGB 保持与手写解码器一致
+                if arr.shape[2] == 3:
+                    arr = arr[:, :, ::-1]
+                elif arr.shape[2] == 4:
+                    arr = arr[:, :, [2, 1, 0, 3]][:, :, :3]
             bands = 1 if arr.ndim == 2 else arr.shape[2]
             return ImageData(arr, name, bands)
     if data.startswith(b"\x89PNG"):
