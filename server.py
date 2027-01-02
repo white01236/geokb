@@ -183,6 +183,10 @@ class Handler(BaseHTTPRequestHandler):
                     source=data.get("source", ""),
                     tags=data.get("tags", []),
                 )
+                existing = store.find_duplicate(doc["content_hash"])
+                if existing is not None:
+                    self._send_json({"document": existing, "duplicate": True})
+                    return
                 store.add_document(doc)
                 self._send_json({"document": doc, "chunks": len(store.split_into_chunks(doc["content"]))}, HTTPStatus.CREATED)
                 return
@@ -196,11 +200,13 @@ class Handler(BaseHTTPRequestHandler):
                     tags=data.get("tags", []),
                     source=data.get("source", ""),
                 )
+                is_dup = bool(doc.pop("duplicate", False))
                 self._send_json({
                     "document": doc,
+                    "duplicate": is_dup,
                     "chunks": len(store.split_into_chunks(doc["content"])),
                     "format": Path(filename).suffix.lower(),
-                }, HTTPStatus.CREATED)
+                }, HTTPStatus.CREATED if not is_dup else HTTPStatus.OK)
                 return
 
             if path == "/api/import-corpus":

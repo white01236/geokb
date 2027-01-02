@@ -1,5 +1,6 @@
 """知识库文档与影像元数据的本地持久化、分块与种子语料加载。"""
 
+import hashlib
 import json
 import math
 import os
@@ -151,9 +152,27 @@ def make_document(title: str, content: str, kind: str = "note", source: str = ""
         "source": source.strip() or "手动录入",
         "tags": tags,
         "content": content,
+        "content_hash": content_fingerprint(content),
         "sample": sample,
         "created_at": now_iso(),
     }
+
+
+def content_fingerprint(content: str) -> str:
+    """文档内容指纹（sha1），用于导入去重。"""
+    return hashlib.sha1(content.encode("utf-8")).hexdigest()
+
+
+def find_duplicate(content_hash: str, exclude_id: str = "") -> dict | None:
+    """按内容指纹查找已入库的重复文档；找不到返回 None。"""
+    if not content_hash:
+        return None
+    for doc in load_documents():
+        if doc.get("id") == exclude_id:
+            continue
+        if doc.get("content_hash") == content_hash:
+            return doc
+    return None
 
 
 def add_document(doc: dict) -> dict:

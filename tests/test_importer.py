@@ -114,6 +114,26 @@ class ImporterTest(unittest.TestCase):
         self.assertEqual(store.get_document(doc["id"])["id"], doc["id"])
         self.assertGreaterEqual(len(store.split_into_chunks(doc["content"])), 1)
 
+    def test_import_dedup_by_content_fingerprint(self):
+        """同内容重复导入不新增文档，返回已有文档并带 duplicate 标记。"""
+        raw = "---\ntitle: 去重测试\n---\n\n# 内容\n同一段正文。\n".encode("utf-8")
+        first = importer.import_bytes(raw, "a.md", kind="note")
+        self.assertFalse(first.get("duplicate", False))
+        total_after_first = len(store.load_documents())
+        again = importer.import_bytes(raw, "b.md", kind="paper")
+        self.assertTrue(again.get("duplicate"))
+        self.assertEqual(again["id"], first["id"])
+        self.assertEqual(len(store.load_documents()), total_after_first)
+        # 内容相同但标题不同的文件同样命中指纹
+        raw2 = "---\ntitle: 另一个标题\n---\n\n# 内容\n同一段正文。\n".encode("utf-8")
+        third = importer.import_bytes(raw2, "c.md", kind="note")
+        self.assertTrue(third.get("duplicate"))
+        # 内容不同则正常入库
+        raw3 = "---\ntitle: 去重测试\n---\n\n# 内容\n不一样的正文。\n".encode("utf-8")
+        fourth = importer.import_bytes(raw3, "d.md", kind="note")
+        self.assertFalse(fourth.get("duplicate", False))
+        self.assertEqual(len(store.load_documents()), total_after_first + 1)
+
     def test_pdf_uppercase_extension_and_multi_page_spans(self):
         """回归：大写后缀可识别；三页 PDF 的页码与字符偏移逐块对齐。"""
         raw = make_pdf_multi([

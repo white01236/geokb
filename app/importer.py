@@ -214,8 +214,13 @@ def extract_text(raw: bytes, filename: str) -> tuple[str, str, list[str]]:
 
 def import_bytes(raw: bytes, filename: str, kind: str = "paper",
                  tags: list[str] | None = None, source: str = "") -> dict:
-    """将上传文件内容解析入库，返回文档对象。"""
+    """将上传文件内容解析入库，返回文档对象；内容与已入库文档重复时不再新增，
+    返回已存在的文档并带 duplicate 标记。"""
     title, content, fm_tags = extract_text(raw, filename)
+    fingerprint = store.content_fingerprint(content)
+    existing = store.find_duplicate(fingerprint)
+    if existing is not None:
+        return {**existing, "duplicate": True}
     merged_tags = list(dict.fromkeys(list(fm_tags) + list(tags or [])))
     doc = store.make_document(
         title=title,
